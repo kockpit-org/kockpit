@@ -13,7 +13,8 @@ export interface FilteredHttpExchange {
 
 export function recordIncomingHttp(span: AuditSpan, exchange: FilteredHttpExchange): boolean {
   const { method, path, status } = exchange;
-  const accepted = span.tryEvent('builtin.web', {
+  span.indexIncomingHttp(path, method, status);
+  return span.tryEvent('builtin.web', {
     startTime: exchange.startTimeMs,
     endTime: exchange.endTimeMs,
     traceId: span.requestId,
@@ -29,8 +30,6 @@ export function recordIncomingHttp(span: AuditSpan, exchange: FilteredHttpExchan
       body: exchange.responseBody ?? null,
     },
   });
-  if (accepted) span.indexIncomingHttp(path, method, status);
-  return accepted;
 }
 
 export function recordOutgoingHttp(span: AuditSpan, exchange: FilteredHttpExchange): boolean {

@@ -69,6 +69,7 @@ export interface AuditClientOptions {
       | 'report_rejected'
       | 'transport_failed'
       | 'invalid_request_id'
+      | 'invalid_start_time'
       | 'invalid_index'
       | 'index_budget_exceeded'
       | 'truncation_summary_omitted',
@@ -81,10 +82,17 @@ export interface AuditStart {
   startTimeMs?: number;
 }
 
-function epochSeconds(milliseconds: number): number {
-  if (!Number.isFinite(milliseconds) || milliseconds < 0 || milliseconds > 8640000000000000)
-    throw new Error('Invalid audit timestamp');
-  return milliseconds / 1000;
+const MAX_AUDIT_TIME_MS = 8640000000000000;
+const MAX_JAVA_INT = 2147483647;
+const MAX_JSON_TIMESTAMP_BYTES = 24;
+
+function isAuditTimestamp(milliseconds: number): boolean {
+  return Number.isFinite(milliseconds) && milliseconds >= 0 && milliseconds <= MAX_AUDIT_TIME_MS;
+}
+
+function auditTimestamp(milliseconds: number): number {
+  if (!isAuditTimestamp(milliseconds)) throw new Error('Invalid audit timestamp');
+  return milliseconds;
 }
 
 function boundedInteger(value: number, min: number, max: number): number {
@@ -93,8 +101,20 @@ function boundedInteger(value: number, min: number, max: number): number {
   return value;
 }
 const TRACE_ID_INDEX = 'traceId';
-const MAX_NON_TRACE_INDEXES = 31; // The report reserves one of its 32 indexes for traceId.
+const DURATION_INDEX = 'duration';
+const MAX_CUSTOM_AND_HTTP_INDEXES = 30; // Two of the 32 slots are reserved for system indexes.
 const TRUNCATED_EVENT_TYPE = 'sdk.truncated';
+
+function isSystemIndex(key: string): boolean {
+  return key === TRACE_ID_INDEX || key === DURATION_INDEX;
+}
+
+function durationIndex(durationMs: number): AuditIndexedKeyValue {
+  const index: AuditIndexedKeyValue = { key: DURATION_INDEX, value: String(durationMs) };
+  // The consumer stores the numeric field as a Java Integer.
+  if (durationMs <= MAX_JAVA_INT) index.valueInteger = durationMs;
+  return index;
+}
 
 function isValidText(value: unknown, limit = 1024): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= limit;
@@ -156,32 +176,35 @@ export class AuditSpan {
   private regularBytes = 0;
   private finished = false;
   readonly id = randomUUID();
-  private startedAt: number;
+  private startedAtMs: number;
+  private readonly eventByteLimit: number;
   get start() {
-    return this.startedAt;
+    return this.startedAtMs / 1000;
   }
   constructor(
     private readonly client: AuditClient,
     readonly requestId: string,
     private readonly maxEvents: number,
-    private readonly maxBytes: number,
+    maxBytes: number,
     startTimeMs = Date.now(),
   ) {
-    this.startedAt = epochSeconds(startTimeMs);
+    this.startedAtMs = auditTimestamp(startTimeMs);
+    this.eventByteLimit = client.eventByteBudget(this.id, requestId, maxBytes);
   }
   /** Include an earlier correlated event before the report is finalized. */
   includeStart(startTimeMs: number): this {
-    if (!this.finished) this.startedAt = Math.min(this.startedAt, epochSeconds(startTimeMs));
+    if (!this.finished)
+      this.startedAtMs = Math.min(this.startedAtMs, auditTimestamp(startTimeMs));
     return this;
   }
   /** Ignore invalid or excess indexes so audit metadata cannot interrupt the caller. */
   index(key: string, value: string | undefined): this {
     if (this.finished) return this;
     if (
-      key === TRACE_ID_INDEX ||
+      isSystemIndex(key) ||
       !isValidText(key, 128) ||
       !isValidText(value) ||
-      (!this.indexed.has(key) && this.indexed.size >= MAX_NON_TRACE_INDEXES)
+      (!this.indexed.has(key) && this.indexed.size >= MAX_CUSTOM_AND_HTTP_INDEXES)
     ) {
       this.client.diagnostic('invalid_index');
       return this;
@@ -189,27 +212,28 @@ export class AuditSpan {
     this.indexed.set(key, value);
     return this;
   }
-  /** @internal Index the first incoming HTTP event recorded by the helper. */
+  /** @internal Index the first incoming HTTP exchange seen by the helper. */
   indexIncomingHttp(path: string, method: string, status: number): void {
     if (this.finished || this.httpIndexes) return;
     const indexes: AuditIndexedKeyValue[] = [];
     if (isValidText(path)) indexes.push({ key: 'requestUri', value: path });
     if (isValidText(method)) indexes.push({ key: 'httpMethod', value: method });
-    if (Number.isInteger(status) && status >= -2147483648 && status <= 2147483647) {
+    if (Number.isInteger(status) && status >= -2147483648 && status <= MAX_JAVA_INT) {
       indexes.push({ key: 'httpStatus', value: String(status), valueInteger: status });
     }
     this.httpIndexes = indexes;
     if (indexes.length < 3) this.client.diagnostic('invalid_index');
   }
-  private buildIndexes() {
+  private buildIndexes(durationMs: number) {
     const httpIndexes = this.httpIndexes ?? [];
     const custom = Array.from(this.indexed, ([key, value]) => ({ key, value }))
       .filter(({ key }) => !httpIndexes.some((index) => index.key === key));
-    const remaining = MAX_NON_TRACE_INDEXES - httpIndexes.length;
+    const remaining = MAX_CUSTOM_AND_HTTP_INDEXES - httpIndexes.length;
     return {
       indexedKeyValues: [
         ...httpIndexes,
         ...custom.slice(0, remaining),
+        durationIndex(durationMs),
         { key: TRACE_ID_INDEX, value: this.requestId },
       ],
       limitExceeded: custom.length > remaining,
@@ -219,7 +243,7 @@ export class AuditSpan {
   reserveEssential(events: number, bytes: number): this {
     if (this.finished || this.count) throw new Error('Reserve audit capacity before events');
     this.reservedEvents = Math.min(boundedInteger(events, 0, 10000), this.maxEvents);
-    this.reservedBytes = Math.min(boundedInteger(bytes, 0, 1048576), this.maxBytes / 2);
+    this.reservedBytes = Math.min(boundedInteger(bytes, 0, 1048576), this.eventByteLimit);
     return this;
   }
   private drop(type: string): false {
@@ -241,6 +265,12 @@ export class AuditSpan {
     this.addEvent(type, event, false, true);
     return this;
   }
+  private eventCountLimitReached(essential: boolean): boolean {
+    return (
+      this.count >= this.maxEvents ||
+      (!essential && this.regularCount >= this.maxEvents - this.reservedEvents)
+    );
+  }
   private addEvent(type: string, event: AuditEvent, essential: boolean, strict: boolean): boolean {
     if (this.finished) return false;
     let copy: AuditEvent;
@@ -248,20 +278,19 @@ export class AuditSpan {
     try {
       text(type, 128);
       if (type === TRUNCATED_EVENT_TYPE) throw new Error('Reserved audit event type');
-      if (
-        this.count >= this.maxEvents ||
-        (!essential && this.regularCount >= this.maxEvents - this.reservedEvents)
-      )
-        return this.drop(type);
+      if (this.eventCountLimitReached(essential)) return this.drop(type);
       copy = eventCopy(event);
-      size = Buffer.byteLength(JSON.stringify(copy)) + Buffer.byteLength(type) + 64;
+      size = Buffer.byteLength(JSON.stringify(copy)) + Buffer.byteLength(JSON.stringify(type)) + 64;
     } catch (error) {
       if (strict) throw error;
-      return this.drop('_invalid');
+      return this.finished ? false : this.drop('_invalid');
     }
+    // Reading event data can invoke an accessor that changes the span during the copy.
+    if (this.finished) return false;
     if (
-      this.bytes + size > this.maxBytes / 2 ||
-      (!essential && this.regularBytes + size > this.maxBytes / 2 - this.reservedBytes)
+      this.eventCountLimitReached(essential) ||
+      this.bytes + size > this.eventByteLimit ||
+      (!essential && this.regularBytes + size > this.eventByteLimit - this.reservedBytes)
     )
       return this.drop(type);
     const events = this.groups.get(type) ?? [];
@@ -278,18 +307,19 @@ export class AuditSpan {
   /** Idempotent. Queues a snapshot without awaiting the transport. */
   finish(endTimeMs = Date.now()): boolean {
     if (this.finished) return false;
-    const end = Math.max(this.start, epochSeconds(endTimeMs));
+    const endMs = Math.max(this.startedAtMs, auditTimestamp(endTimeMs));
+    const durationMs = Math.floor(endMs) - Math.floor(this.startedAtMs);
     this.finished = true;
     if (this.truncated)
       this.groups.set(TRUNCATED_EVENT_TYPE, [
         { droppedEvents: this.truncated, droppedByType: Object.fromEntries(this.droppedByType) },
       ]);
-    const { indexedKeyValues, limitExceeded } = this.buildIndexes();
+    const { indexedKeyValues, limitExceeded } = this.buildIndexes(durationMs);
     const accepted = this.client.submit({
       id: this.id,
       requestId: this.requestId,
       start: this.start,
-      end,
+      end: endMs / 1000,
       indexedKeyValues,
       audits: [...this.groups].map(([type, events]) => ({ type, events })),
     });
@@ -348,7 +378,10 @@ export class AuditClient {
     return this.context.run(span, work);
   }
   async run<T>(input: AuditStart, work: (span: AuditSpan) => Promise<T>): Promise<T> {
-    const span = this.start(input);
+    const { requestId, indexed, startTimeMs } = input;
+    const validStart = startTimeMs === undefined || isAuditTimestamp(startTimeMs);
+    if (!validStart) this.diagnostic('invalid_start_time');
+    const span = this.start({ requestId, indexed, startTimeMs: validStart ? startTimeMs : undefined });
     return this.context.run(span, async () => {
       try {
         return await work(span);
@@ -371,6 +404,26 @@ export class AuditClient {
     } catch {
       /* Export diagnostics must not break callers. */
     }
+  }
+  /** @internal Reserve the encoded envelope before admitting any event. */
+  eventByteBudget(id: string, requestId: string, maxBytes: number): number {
+    const envelope = {
+      ...this.identity,
+      id,
+      requestId,
+      start: 0,
+      end: 0,
+      indexedKeyValues: [
+        { ...durationIndex(MAX_AUDIT_TIME_MS), valueInteger: MAX_JAVA_INT },
+        { key: TRACE_ID_INDEX, value: requestId },
+      ],
+      audits: [],
+    };
+    // Allow the two timestamp placeholders to expand to the longest JSON numbers.
+    const requiredBytes =
+      Buffer.byteLength(JSON.stringify(envelope)) + 2 * (MAX_JSON_TIMESTAMP_BYTES - 1);
+    const reportLimit = Math.min(maxBytes, this.maxReportBytes);
+    return Math.max(0, Math.min(reportLimit / 2, reportLimit - requiredBytes));
   }
   /** Internal submission used by AuditSpan. */
   submit(report: Omit<AuditReport, keyof AuditClient['identity']>): boolean {
@@ -441,11 +494,11 @@ export class AuditClient {
 
     const indexes = [...report.indexedKeyValues];
     let remainingBytes = json.length;
-    // Keep the trace and earlier caller tags. Removing a tag also removes one comma
+    // Keep the system indexes and earlier caller tags. Removing a tag also removes one comma
     // unless it was the only element of the JSON array.
     for (let i = indexes.length - 1; i >= 0 && remainingBytes > this.maxReportBytes; i--) {
       const tag = indexes[i];
-      if (tag.key === TRACE_ID_INDEX) continue;
+      if (isSystemIndex(tag.key)) continue;
       remainingBytes -= Buffer.byteLength(JSON.stringify(tag)) + (indexes.length > 1 ? 1 : 0);
       indexes.splice(i, 1);
     }

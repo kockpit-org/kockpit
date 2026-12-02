@@ -32,6 +32,35 @@ function decode(record: AuditRecord): AuditReport {
 }
 
 describe('Kockpit audit stream contract', () => {
+  it('uses the current time without skipping business work when a run timestamp is invalid', async () => {
+    const onDiagnostic = vi.fn();
+    const { client, records } = capture({ onDiagnostic });
+    const now = 1750197974047;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      await expect(client.run({ startTimeMs: NaN }, async () => 42)).resolves.toBe(42);
+    } finally {
+      clock.mockRestore();
+    }
+    expect(await client.flush()).toBe(true);
+    expect(decode(records[0]).start).toBe(now / 1000);
+    expect(onDiagnostic.mock.calls).toEqual([['invalid_start_time']]);
+    await client.close();
+  });
+  it('indexes the duration from the original timestamps in whole milliseconds', async () => {
+    const { client, records } = capture();
+    const span = client.start({ startTimeMs: 1002, indexed: { duration: 'manual' } });
+    span.includeStart(1001);
+    span.finish(1048);
+    await client.flush();
+    const report = decode(records[0]);
+    expect(report.start).toBe(1.001);
+    expect(report.end).toBe(1.048);
+    expect(report.indexedKeyValues.filter(({ key }) => key === 'duration')).toEqual([
+      { key: 'duration', value: '47', valueInteger: 47 },
+    ]);
+    await client.close();
+  });
   it('discards invalid tags at start and inside the business call', async () => {
     const onDiagnostic = vi.fn();
     const { client, records } = capture({ onDiagnostic });
@@ -51,6 +80,7 @@ describe('Kockpit audit stream contract', () => {
     expect(decode(records[0]).indexedKeyValues).toEqual([
       { key: 'kind', value: 'PREVIEW' },
       { key: 'stage', value: 'READY' },
+      { key: 'duration', value: expect.any(String), valueInteger: expect.any(Number) },
       { key: 'traceId', value: 'original' },
     ]);
     expect(onDiagnostic.mock.calls).toEqual(Array.from({ length: 4 }, () => ['invalid_index']));
@@ -66,10 +96,11 @@ describe('Kockpit audit stream contract', () => {
     ).resolves.toBe('done');
     expect(await client.flush()).toBe(true);
     expect(decode(records[0]).indexedKeyValues).toEqual([
-      ...tags.slice(0, 31),
+      ...tags.slice(0, 30),
+      { key: 'duration', value: expect.any(String), valueInteger: expect.any(Number) },
       { key: 'traceId', value: 'original' },
     ]);
-    expect(onDiagnostic.mock.calls).toEqual([['invalid_index']]);
+    expect(onDiagnostic.mock.calls).toEqual([['invalid_index'], ['invalid_index']]);
     await client.close();
   });
   it('keeps the trace ID consistent across the report, index and incoming HTTP event', async () => {
@@ -103,6 +134,7 @@ describe('Kockpit audit stream contract', () => {
       { key: 'requestUri', value: '/orders' },
       { key: 'httpMethod', value: 'PUT' },
       { key: 'httpStatus', value: '201', valueInteger: 201 },
+      { key: 'duration', value: expect.any(String), valueInteger: expect.any(Number) },
       { key: 'traceId', value: 'original' },
     ]);
     expect(report.audits).toEqual([
@@ -153,6 +185,32 @@ describe('Kockpit audit stream contract', () => {
     expect(indexes.at(-1)).toEqual({ key: 'traceId', value: 'http-priority' });
     await client.close();
   });
+  it('keeps HTTP indexes when the body makes the incoming event too large', async () => {
+    const { client, records } = capture();
+    const span = client.start();
+    expect(
+      recordIncomingHttp(span, {
+        startTimeMs: 1710500000000,
+        endTimeMs: 1710500000035,
+        method: 'GET',
+        path: '/health',
+        status: 503,
+        responseBody: 'x'.repeat(32769),
+      }),
+    ).toBe(false);
+    expect(span.finish()).toBe(true);
+    expect(await client.flush()).toBe(true);
+    const report = decode(records[0]);
+    expect(report.indexedKeyValues.slice(0, 3)).toEqual([
+      { key: 'requestUri', value: '/health' },
+      { key: 'httpMethod', value: 'GET' },
+      { key: 'httpStatus', value: '503', valueInteger: 503 },
+    ]);
+    expect(report.audits).toEqual([
+      { type: 'sdk.truncated', events: [{ droppedEvents: 1, droppedByType: { _invalid: 1 } }] },
+    ]);
+    await client.close();
+  });
   it('serializes an outgoing HTTP exchange with the consumer payload field', async () => {
     const { client, records } = capture();
     await client.run({}, async (span) => {
@@ -168,7 +226,7 @@ describe('Kockpit audit stream contract', () => {
       ).toBe(true);
     });
     expect(await client.flush()).toBe(true);
-    expect(decode(records[0]).indexedKeyValues.map(({ key }) => key)).toEqual(['traceId']);
+    expect(decode(records[0]).indexedKeyValues.map(({ key }) => key)).toEqual(['duration', 'traceId']);
     expect(decode(records[0]).audits).toEqual([
       {
         type: 'builtin.httpexchanges',
@@ -217,7 +275,7 @@ describe('Kockpit audit stream contract', () => {
     const report = decode(records[0]);
     expect(report.requestId).toMatch(/^[a-f0-9-]{36}$/);
     expect(report.version).toBe('');
-    expect(report.indexedKeyValues).toEqual([{ key: 'traceId', value: report.requestId }]);
+    expect(report.indexedKeyValues).toContainEqual({ key: 'traceId', value: report.requestId });
     expect(diagnostic).toBe('invalid_request_id');
     await client.close();
   });
@@ -298,6 +356,7 @@ describe('Kockpit audit stream contract', () => {
           end: Date.parse('2025-06-17T22:06:18.958Z') / 1000,
           indexedKeyValues: [
             { key: 'kind', value: 'SOURCE_CODES' },
+            { key: 'duration', value: '4911', valueInteger: 4911 },
             { key: 'traceId', value: 'preview-123' },
           ],
           audits: [
@@ -313,6 +372,62 @@ describe('Kockpit audit stream contract', () => {
 });
 
 describe('Bounded asynchronous export', () => {
+  it('admits only events that fit after accounting for the required report data', async () => {
+    const { client, records } = capture({ maxReportBytes: 4096 });
+    const requestId = 'r'.repeat(1024);
+    const span = client.start({ requestId, startTimeMs: 1750197974047 });
+    expect(span.tryEvent('large', { data: 'x'.repeat(1950) })).toBe(false);
+    expect(span.tryEvent('kept', { data: 'x'.repeat(1000) })).toBe(true);
+    expect(span.finish(1750197974094)).toBe(true);
+    expect(await client.flush()).toBe(true);
+    expect(records[0].value.byteLength).toBeLessThanOrEqual(4096);
+    expect(decode(records[0])).toMatchObject({
+      requestId,
+      indexedKeyValues: [
+        { key: 'duration', value: '47', valueInteger: 47 },
+        { key: 'traceId', value: requestId },
+      ],
+      audits: [
+        { type: 'kept', events: [{ data: 'x'.repeat(1000) }] },
+        { type: 'sdk.truncated', events: [{ droppedEvents: 1, droppedByType: { large: 1 } }] },
+      ],
+    });
+    await client.close();
+  });
+  it('rechecks the event limit after a getter records another event', async () => {
+    const { client, records } = capture({ maxEvents: 1 });
+    const span = client.start();
+    expect(
+      span.tryEvent('outer', {
+        get data() {
+          expect(span.tryEvent('inner', {})).toBe(true);
+          return true;
+        },
+      }),
+    ).toBe(false);
+    expect(span.finish()).toBe(true);
+    expect(await client.flush()).toBe(true);
+    expect(decode(records[0]).audits).toEqual([
+      { type: 'inner', events: [{}] },
+      { type: 'sdk.truncated', events: [{ droppedEvents: 1, droppedByType: { outer: 1 } }] },
+    ]);
+    await client.close();
+  });
+  it('reports an event as rejected if its getter finishes the span', async () => {
+    const { client, records } = capture();
+    const span = client.start();
+    expect(
+      span.tryEvent('outer', {
+        get data() {
+          expect(span.finish()).toBe(true);
+          return true;
+        },
+      }),
+    ).toBe(false);
+    expect(await client.flush()).toBe(true);
+    expect(decode(records[0]).audits).toEqual([]);
+    await client.close();
+  });
   it('exports each queued report in its own application context without an audit span', async () => {
     const applicationContext = new AsyncLocalStorage<string>();
     let enteredFirstSend!: () => void;
@@ -400,6 +515,7 @@ describe('Bounded asynchronous export', () => {
       requestId: 'trim-check',
       indexedKeyValues: [
         ...Object.entries(earlierTags).map(([key, value]) => ({ key, value })),
+        { key: 'duration', value: expect.any(String), valueInteger: expect.any(Number) },
         { key: 'traceId', value: 'trim-check' },
       ],
       audits: [{ type: 'pms', events: [{ state: 'READY' }] }],
