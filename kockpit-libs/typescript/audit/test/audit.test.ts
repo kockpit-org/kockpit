@@ -86,6 +86,51 @@ describe('Kockpit audit stream contract', () => {
     expect(onDiagnostic.mock.calls).toEqual(Array.from({ length: 4 }, () => ['invalid_index']));
     await client.close();
   });
+  it('skips a throwing tag getter and keeps other tags and the business result', async () => {
+    const onDiagnostic = vi.fn();
+    const { client, records } = capture({ onDiagnostic });
+    await expect(
+      client.run(
+        {
+          indexed: {
+            first: 'one',
+            get unavailable(): string {
+              throw new Error('index metadata unavailable');
+            },
+            last: 'two',
+          },
+        },
+        async () => 42,
+      ),
+    ).resolves.toBe(42);
+    expect(await client.flush()).toBe(true);
+    const indexes = decode(records[0]).indexedKeyValues;
+    expect(indexes.slice(0, 2)).toEqual([
+      { key: 'first', value: 'one' },
+      { key: 'last', value: 'two' },
+    ]);
+    expect(indexes).toHaveLength(4);
+    expect(onDiagnostic.mock.calls).toEqual([['invalid_index']]);
+    await client.close();
+  });
+  it('continues business work if reading the indexed metadata itself throws', async () => {
+    const onDiagnostic = vi.fn();
+    const { client, records } = capture({ onDiagnostic });
+    await expect(
+      client.run(
+        {
+          get indexed(): Record<string, string> {
+            throw new Error('indexed metadata unavailable');
+          },
+        },
+        async () => 42,
+      ),
+    ).resolves.toBe(42);
+    expect(await client.flush()).toBe(true);
+    expect(decode(records[0]).indexedKeyValues.map(({ key }) => key)).toEqual(['duration', 'traceId']);
+    expect(onDiagnostic.mock.calls).toEqual([['invalid_index']]);
+    await client.close();
+  });
   it('keeps the trace ID when too many tags are supplied', async () => {
     const onDiagnostic = vi.fn();
     const { client, records } = capture({ onDiagnostic });
@@ -277,6 +322,27 @@ describe('Kockpit audit stream contract', () => {
     expect(report.version).toBe('');
     expect(report.indexedKeyValues).toContainEqual({ key: 'traceId', value: report.requestId });
     expect(diagnostic).toBe('invalid_request_id');
+    await client.close();
+  });
+  it.each([
+    { kind: 'multibyte', requestId: '日'.repeat(1024) },
+    { kind: 'JSON-escaped', requestId: '"'.repeat(1024) },
+  ])('replaces a $kind request ID that exceeds the envelope budget', async ({ requestId }) => {
+    const onDiagnostic = vi.fn();
+    const { client, records } = capture({ maxReportBytes: 4096, onDiagnostic });
+    await expect(
+      client.run({ requestId }, async (span) => {
+        expect(span.tryEvent('pms', { state: 'READY' })).toBe(true);
+        return span.requestId;
+      }),
+    ).resolves.toMatch(/^[a-f0-9-]{36}$/);
+    expect(await client.flush()).toBe(true);
+    expect(records[0].value.byteLength).toBeLessThanOrEqual(4096);
+    const report = decode(records[0]);
+    expect(report.requestId).not.toBe(requestId);
+    expect(report.indexedKeyValues).toContainEqual({ key: 'traceId', value: report.requestId });
+    expect(report.audits).toEqual([{ type: 'pms', events: [{ state: 'READY' }] }]);
+    expect(onDiagnostic.mock.calls).toEqual([['invalid_request_id']]);
     await client.close();
   });
   it('omits undefined object fields without dropping the event', async () => {
@@ -523,6 +589,40 @@ describe('Bounded asynchronous export', () => {
     expect(onDiagnostic.mock.calls).toEqual([['index_budget_exceeded']]);
     await client.close();
   });
+  it('keeps the numeric incoming status when trimming indexes at the report limit', async () => {
+    const onDiagnostic = vi.fn();
+    const { client, records } = capture({ maxReportBytes: 4096, onDiagnostic });
+    const requestId = 'r'.repeat(900);
+    const start = 1750197974047;
+    const span = client.start({
+      requestId,
+      indexed: { optional: 'z'.repeat(1024) },
+      startTimeMs: start,
+    });
+    expect(
+      recordIncomingHttp(span, {
+        startTimeMs: start,
+        endTimeMs: start + 47,
+        method: 'GET',
+        path: '/' + 'x'.repeat(450),
+        status: 503,
+      }),
+    ).toBe(true);
+    expect(span.finish(start + 47)).toBe(true);
+    expect(await client.flush()).toBe(true);
+    expect(records[0].value.byteLength).toBeLessThanOrEqual(4096);
+    expect(decode(records[0])).toMatchObject({
+      requestId,
+      indexedKeyValues: [
+        { key: 'httpStatus', value: '503', valueInteger: 503 },
+        { key: 'duration', value: '47', valueInteger: 47 },
+        { key: 'traceId', value: requestId },
+      ],
+      audits: [{ type: 'builtin.web' }],
+    });
+    expect(onDiagnostic.mock.calls).toEqual([['index_budget_exceeded']]);
+    await client.close();
+  });
   it('shortens the truncation summary before it can discard accepted events', async () => {
     const onDiagnostic = vi.fn();
     const { client, records } = capture({ maxReportBytes: 4096, onDiagnostic });
@@ -573,8 +673,17 @@ describe('Bounded asynchronous export', () => {
   it('still rejects reports whose required data alone exceeds the byte limit', async () => {
     const onDiagnostic = vi.fn();
     const { client, records } = capture({ maxReportBytes: 4096, onDiagnostic });
-    const span = client.start({ requestId: '"'.repeat(1024), indexed: { optional: 'tag' } });
-    expect(span.finish()).toBe(false);
+    const requestId = '"'.repeat(1024);
+    expect(
+      client.submit({
+        id: 'report-id',
+        requestId,
+        start: 10,
+        end: 11,
+        indexedKeyValues: [{ key: 'traceId', value: requestId }],
+        audits: [],
+      }),
+    ).toBe(false);
     expect(await client.flush()).toBe(true);
     expect(records).toHaveLength(0);
     expect(onDiagnostic.mock.calls).toEqual([['report_rejected']]);

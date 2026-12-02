@@ -6,13 +6,14 @@ through an application-provided transport. The package is private while its
 integration in Kockpit is being evaluated.
 
 Reports are sent from a bounded in-memory queue on a best-effort basis.
-Invalid or excess indexed tags are skipped, and an invalid request ID is
-replaced with a generated UUID. The `run()` method uses the current time when
+Invalid, excess, or unreadable indexed tags are skipped. The SDK replaces a
+request ID with a generated UUID when it is invalid or its encoded copies
+cannot fit in the reserved report envelope. The `run()` method uses the current time when
 its start timestamp is invalid. These cases are reported through `onDiagnostic`.
 Event admission reserves space for the required report fields, including system indexes.
-If the serialized report exceeds its byte limit, the SDK drops the most
-recently added custom keys first to keep its events and trace ID. It reports this through
-`index_budget_exceeded` when the report fits after trimming. The dropped-event
+If the serialized report exceeds its byte limit, the SDK trims optional
+indexes while preserving events, the trace ID, duration, and numeric incoming
+HTTP status. It reports `index_budget_exceeded` when the report fits after trimming. The dropped-event
 summary keeps its total count when the breakdown does not fit. If even the total
 would make the report too large, the SDK emits `truncation_summary_omitted`.
 Transport callbacks use the application context captured for each report.
