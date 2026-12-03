@@ -82,6 +82,12 @@ export interface AuditStart {
   startTimeMs?: number;
 }
 
+const START_FIELD_DIAGNOSTICS = {
+  requestId: 'invalid_request_id',
+  indexed: 'invalid_index',
+  startTimeMs: 'invalid_start_time',
+} as const;
+
 const MAX_AUDIT_TIME_MS = 8640000000000000;
 const MIN_JAVA_INT = -2147483648;
 const MAX_JAVA_INT = 2147483647;
@@ -366,7 +372,7 @@ export class AuditClient {
     this.reportEnvelopeBytes = this.measureReportEnvelope();
   }
   start(input: AuditStart = {}): AuditSpan {
-    const { requestId } = input;
+    const requestId = this.readStartField(input, 'requestId');
     const validRequestId =
       isValidText(requestId) && this.requiredReportBytes(requestId) <= this.maxReportBytes;
     if (requestId !== undefined && !validRequestId) this.diagnostic('invalid_request_id');
@@ -377,14 +383,17 @@ export class AuditClient {
       this.maxReportBytes,
       input.startTimeMs,
     );
-    this.addStartIndexes(span, this.readStartIndexes(input));
+    this.addStartIndexes(span, this.readStartField(input, 'indexed'));
     return span;
   }
-  private readStartIndexes(input: AuditStart): AuditStart['indexed'] {
+  private readStartField<Key extends keyof AuditStart>(
+    input: AuditStart,
+    key: Key,
+  ): AuditStart[Key] | undefined {
     try {
-      return input.indexed;
+      return input[key];
     } catch {
-      this.diagnostic('invalid_index');
+      this.diagnostic(START_FIELD_DIAGNOSTICS[key]);
       return undefined;
     }
   }
@@ -412,12 +421,13 @@ export class AuditClient {
     return this.context.run(span, work);
   }
   async run<T>(input: AuditStart, work: (span: AuditSpan) => Promise<T>): Promise<T> {
-    const { requestId, startTimeMs } = input;
+    const requestId = this.readStartField(input, 'requestId');
+    const startTimeMs = this.readStartField(input, 'startTimeMs');
     const validStart = startTimeMs === undefined || isAuditTimestamp(startTimeMs);
     if (!validStart) this.diagnostic('invalid_start_time');
     const span = this.start({
       requestId,
-      indexed: this.readStartIndexes(input),
+      indexed: this.readStartField(input, 'indexed'),
       startTimeMs: validStart ? startTimeMs : undefined,
     });
     return this.context.run(span, async () => {

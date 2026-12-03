@@ -47,6 +47,56 @@ describe('Kockpit audit stream contract', () => {
     expect(onDiagnostic.mock.calls).toEqual([['invalid_start_time']]);
     await client.close();
   });
+  it('uses a replacement request ID when its getter throws without skipping business work', async () => {
+    const onDiagnostic = vi.fn();
+    const { client, records } = capture({ onDiagnostic });
+    const startTimeMs = 1750197974047;
+    await expect(
+      client.run(
+        {
+          get requestId(): string {
+            throw new Error('request metadata unavailable');
+          },
+          startTimeMs,
+        },
+        async () => 42,
+      ),
+    ).resolves.toBe(42);
+    expect(await client.flush()).toBe(true);
+    const report = decode(records[0]);
+    expect(report.start).toBe(startTimeMs / 1000);
+    expect(report.requestId).toMatch(/^[a-f0-9-]{36}$/);
+    expect(report.indexedKeyValues).toContainEqual({ key: 'traceId', value: report.requestId });
+    expect(onDiagnostic.mock.calls).toEqual([['invalid_request_id']]);
+    await client.close();
+  });
+  it('uses the current time when the run timestamp getter throws', async () => {
+    const onDiagnostic = vi.fn();
+    const { client, records } = capture({ onDiagnostic });
+    const now = 1750197974047;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      await expect(
+        client.run(
+          {
+            requestId: 'original',
+            get startTimeMs(): number {
+              throw new Error('audit clock unavailable');
+            },
+          },
+          async () => 42,
+        ),
+      ).resolves.toBe(42);
+    } finally {
+      clock.mockRestore();
+    }
+    expect(await client.flush()).toBe(true);
+    const report = decode(records[0]);
+    expect(report.start).toBe(now / 1000);
+    expect(report.requestId).toBe('original');
+    expect(onDiagnostic.mock.calls).toEqual([['invalid_start_time']]);
+    await client.close();
+  });
   it('indexes the duration from the original timestamps in whole milliseconds', async () => {
     const { client, records } = capture();
     const span = client.start({ startTimeMs: 1002, indexed: { duration: 'manual' } });

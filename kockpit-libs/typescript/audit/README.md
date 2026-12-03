@@ -7,9 +7,10 @@ integration in Kockpit is being evaluated.
 
 Reports are sent from a bounded in-memory queue on a best-effort basis.
 Invalid, excess, or unreadable indexed tags are skipped. The SDK replaces a
-request ID with a generated UUID when it is invalid or its encoded copies
-cannot fit in the reserved report envelope. The `run()` method uses the current time when
-its start timestamp is invalid. These cases are reported through `onDiagnostic`.
+request ID with a generated UUID when it is invalid, cannot be read, or its
+encoded copies cannot fit in the reserved report envelope. The `run()` method
+uses the current time when its start timestamp is invalid or cannot be read.
+These cases are reported through `onDiagnostic`.
 Event admission reserves space for the required report fields, including system indexes.
 If the serialized report exceeds its byte limit, the SDK trims optional
 indexes while preserving events, the trace ID, duration, and numeric incoming
