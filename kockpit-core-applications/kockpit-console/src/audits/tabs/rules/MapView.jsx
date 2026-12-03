@@ -157,38 +157,41 @@ const RuleTile = ({ rule, maxTime, selected, onSelect }) => {
     );
 };
 
-const Lane = ({ execution, showHeader, maxTime, timeWindow, selected, onSelect }) => (
-    <section className="rounded-xl border border-gray-200 bg-white">
-        {/* dark and solid, as in the Flow view: the lane's flow reads apart from its rule tiles */}
-        {showHeader && (
-            <div className="grid grid-cols-[minmax(0,1fr)_11rem] gap-4 items-center px-3 py-2 rounded-t-xl bg-slate-800">
-                <button
-                    type="button"
-                    onClick={() => onSelect(execution.key)}
-                    aria-pressed={selected === execution.key}
-                    className={`flex items-center gap-2 min-w-0 rounded text-left text-white focus:outline-none focus:ring-2 focus:ring-blue-400 ${selected === execution.key ? 'ring-2 ring-sky-300 ring-offset-2 ring-offset-slate-800' : ''}`}
-                >
-                    <Workflow className="w-4 h-4 shrink-0 text-sky-300" />
-                    <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Flow</span>
-                    <span className="text-sm font-semibold truncate">{execution.name || 'Unnamed execution'}</span>
-                    <StatusBadge error={displayStatus(execution.error, execution.rules.some(mapRuleFailed))} small distinguishWarning />
-                    <span className="text-xs text-slate-300 tabular-nums">
-                        {count(execution.rules.length, 'rule')}{execution.time != null ? ` · ${execution.time} ms` : ''}
-                    </span>
-                </button>
-                <TimelineBar node={execution} failed={isMapError(execution.error)} timeWindow={timeWindow} tone="bg-sky-300" className="h-2 bg-slate-600" />
+const Lane = ({ execution, showHeader, maxTime, timeWindow, selected, onSelect }) => {
+    const status = displayStatus(execution.error, execution.rules.some(mapRuleFailed));
+    return (
+        <section className="rounded-xl border border-gray-200 bg-white">
+            {/* dark and solid, as in the Flow view: the lane's flow reads apart from its rule tiles */}
+            {showHeader && (
+                <div className="grid grid-cols-[minmax(0,1fr)_11rem] gap-4 items-center px-3 py-2 rounded-t-xl bg-slate-800">
+                    <button
+                        type="button"
+                        onClick={() => onSelect(execution.key)}
+                        aria-pressed={selected === execution.key}
+                        className={`flex items-center gap-2 min-w-0 rounded text-left text-white focus:outline-none focus:ring-2 focus:ring-blue-400 ${selected === execution.key ? 'ring-2 ring-sky-300 ring-offset-2 ring-offset-slate-800' : ''}`}
+                    >
+                        <Workflow className="w-4 h-4 shrink-0 text-sky-300" />
+                        <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Flow</span>
+                        <span className="text-sm font-semibold truncate">{execution.name || 'Unnamed execution'}</span>
+                        <StatusBadge error={status} small distinguishWarning />
+                        <span className="text-xs text-slate-300 tabular-nums">
+                            {count(execution.rules.length, 'rule')}{execution.time != null ? ` · ${execution.time} ms` : ''}
+                        </span>
+                    </button>
+                    <TimelineBar node={execution} failed={isMapError(status)} timeWindow={timeWindow} tone="bg-sky-300" className="h-2 bg-slate-600" />
+                </div>
+            )}
+            {/* items-start: a tile with many step marks doesn't stretch the others on its line */}
+            <div className="flex flex-wrap items-start gap-2 p-3">
+                {execution.rules.length > 0
+                    ? execution.rules.map(rule => (
+                        <RuleTile key={rule.key} rule={rule} maxTime={maxTime} selected={selected} onSelect={onSelect} />
+                    ))
+                    : <span className="text-sm text-gray-400 italic">No rules recorded</span>}
             </div>
-        )}
-        {/* items-start: a tile with many step marks doesn't stretch the others on its line */}
-        <div className="flex flex-wrap items-start gap-2 p-3">
-            {execution.rules.length > 0
-                ? execution.rules.map(rule => (
-                    <RuleTile key={rule.key} rule={rule} maxTime={maxTime} selected={selected} onSelect={onSelect} />
-                ))
-                : <span className="text-sm text-gray-400 italic">No rules recorded</span>}
-        </div>
-    </section>
-);
+        </section>
+    );
+};
 
 const Legend = ({ maxTime }) => (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] text-gray-500">
