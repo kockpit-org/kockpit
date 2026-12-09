@@ -87,9 +87,10 @@ or using a local .env file
 - kockpit-audit-stream-application-kafka (docker image): The Kockpit stream application that reads audits from Kafka broker and
 indexes them into an Opensearch cluster
 ```shell
-docker run -p 8080:8080 -e OPENSEARCH_ENDPOINTS=http://opensearch-1:9200,http://opensearch-2:9200 \
-  -e KAFKA_
-  ghcr.io/mahieddine-ichir/kockpit/kockpit-backend-application-kafka:latest
+docker run -p 8081:8081 \
+  -e BOOTSTRAP_SERVERS=kafka:9092 \
+  -e OPENSEARCH_ENDPOINTS=http://opensearch-1:9200,http://opensearch-2:9200 \
+  ghcr.io/kockpit-org/kockpit/kockpit-audit-stream-application-kafka:latest
 ```
 - kockpit-audit-stream-application-kinesis (docker image):
 
