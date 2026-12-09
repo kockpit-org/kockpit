@@ -234,7 +234,7 @@ Start the audit-console-backend (filesystem storage, data read from `./data`)
       -e FS_MANIFESTS_PATH=/data/manifests \
       -e FS_STORAGE_PATH=/data \
       --name kockpit-backend \
-   ghcr.io/mahieddine-ichir/kockpit/kockpit-backend-application-filesystem:latest
+   ghcr.io/kockpit-org/kockpit/kockpit-backend-application-filesystem:latest
 ```
 
 Start the audit-console (nginx proxies `/api` to `${KOCKPIT_BACKEND}/api`)
@@ -242,5 +242,5 @@ Start the audit-console (nginx proxies `/api` to `${KOCKPIT_BACKEND}/api`)
    docker run -p 3000:80 --rm \
     -e KOCKPIT_BACKEND=http://host.docker.internal:8080 \
     --name kockpit-console \
-   ghcr.io/mahieddine-ichir/kockpit/kockpit-console:latest
+   ghcr.io/kockpit-org/kockpit/kockpit-console:latest
 ```

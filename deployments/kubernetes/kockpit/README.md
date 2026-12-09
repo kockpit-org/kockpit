@@ -8,10 +8,10 @@ cluster. It targets a **single-node local cluster** (kind, minikube, Docker Desk
 | `kafka`        | StatefulSet | `apache/kafka` (KRaft, single node)                                     | 9092 |
 | `opensearch`   | StatefulSet | `opensearchproject/opensearch` (security plugin disabled)               | 9200 |
 | `dashboards`   | Deployment  | `opensearchproject/opensearch-dashboards` (off by default)              | 5601 |
-| `audit-stream` | Deployment  | `ghcr.io/mahieddine-ichir/kockpit/kockpit-audit-stream-application-kafka` | 8081 |
-| `backend`      | Deployment  | `ghcr.io/mahieddine-ichir/kockpit/kockpit-backend-application-filesystem` | 8080 |
-| `console`      | Deployment  | `ghcr.io/mahieddine-ichir/kockpit/kockpit-console`                      | 80   |
-| `sample-app`   | Deployment  | `ghcr.io/mahieddine-ichir/kockpit/kockpit-sample-all-filesystem`        | 8082 |
+| `audit-stream` | Deployment  | `ghcr.io/kockpit-org/kockpit/kockpit-audit-stream-application-kafka` | 8081 |
+| `backend`      | Deployment  | `ghcr.io/kockpit-org/kockpit/kockpit-backend-application-filesystem` | 8080 |
+| `console`      | Deployment  | `ghcr.io/kockpit-org/kockpit/kockpit-console`                      | 80   |
+| `sample-app`   | Deployment  | `ghcr.io/kockpit-org/kockpit/kockpit-sample-all-filesystem`        | 8082 |
 
 The Kockpit images use the `latest` tag and are pulled on every pod start (`image.tag`, `image.pullPolicy`).
 
@@ -73,7 +73,7 @@ kubectl -n kockpit port-forward svc/kockpit-sample-app 8082:8082 # sample app AP
 | Component  | Kind        | Image                                                       | Port |
 |------------|-------------|-------------------------------------------------------------|------|
 | `postgres` | StatefulSet | `postgres:17-alpine`: accounts, tenants, API keys, usage    | 5432 |
-| `gateway`  | Deployment  | `ghcr.io/mahieddine-ichir/kockpit/kockpit-gateway-application` | 8080 |
+| `gateway`  | Deployment  | `ghcr.io/kockpit-org/kockpit/kockpit-gateway-application` | 8080 |
 
 - `auth.local.enabled`: sign-up and sign-in on the console, every user sees only their tenants' manifests,
   the administrator (`auth.local.adminEmail`) sees everything. Requires `postgres.enabled` and an ingress host

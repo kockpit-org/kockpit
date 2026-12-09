@@ -1,6 +1,6 @@
 {
   "name": "kockpit-console-backend",
-  "image": "ghcr.io/mahieddine-ichir/kockpit/kockpit-backend-application-aws:20260209-1513",
+  "image": "ghcr.io/kockpit-org/kockpit/kockpit-backend-application-aws:latest",
   "cpu": 0,
   "portMappings": [
     {

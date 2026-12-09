@@ -62,7 +62,7 @@ services:
         condition: service_healthy
 
   kockpit-backend-application:
-    image: ghcr.io/mahieddine-ichir/kockpit/kockpit-backend-application-filesystem:latest
+    image: ghcr.io/kockpit-org/kockpit/kockpit-backend-application-filesystem:latest
     container_name: kockpit-backend-application
     ports:
       - "8080:8080"
@@ -82,7 +82,7 @@ services:
         condition: service_healthy
 
   kockpit-console:
-    image: ghcr.io/mahieddine-ichir/kockpit/kockpit-console:latest
+    image: ghcr.io/kockpit-org/kockpit/kockpit-console:latest
     container_name: kockpit-console
     ports:
       - "3000:80"
@@ -93,7 +93,7 @@ services:
       - kockpit-backend-application
 
   kockpit-audit-stream-application:
-    image: ghcr.io/mahieddine-ichir/kockpit/kockpit-audit-stream-application-kafka:latest
+    image: ghcr.io/kockpit-org/kockpit/kockpit-audit-stream-application-kafka:latest
     container_name: kockpit-audit-stream-application
     ports:
       - "8081:8081"
@@ -109,7 +109,7 @@ services:
         condition: service_healthy
 
   kockpit-sample-all:
-    image: ghcr.io/mahieddine-ichir/kockpit/kockpit-sample-all-filesystem:latest
+    image: ghcr.io/kockpit-org/kockpit/kockpit-sample-all-filesystem:latest
     container_name: kockpit-sample-all
     ports:
       - "8082:8082"
