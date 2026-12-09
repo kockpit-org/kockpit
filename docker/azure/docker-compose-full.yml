@@ -11,7 +11,7 @@ include:
 
 services:
   kockpit-backend-application:
-    image: ghcr.io/mahieddine-ichir/kockpit/kockpit-backend-application-azure:latest
+    image: ghcr.io/kockpit-org/kockpit/kockpit-backend-application-azure:latest
     pull_policy: always
     container_name: kockpit-backend-application
     ports:
@@ -40,7 +40,7 @@ services:
         condition: service_completed_successfully
 
   kockpit-console:
-    image: ghcr.io/mahieddine-ichir/kockpit/kockpit-console:latest
+    image: ghcr.io/kockpit-org/kockpit/kockpit-console:latest
     pull_policy: always
     container_name: kockpit-console
     ports:
@@ -52,7 +52,7 @@ services:
       - kockpit-backend-application
 
   kockpit-audit-stream-application:
-    image: ghcr.io/mahieddine-ichir/kockpit/kockpit-audit-stream-application-kafka:latest
+    image: ghcr.io/kockpit-org/kockpit/kockpit-audit-stream-application-kafka:latest
     pull_policy: always
     container_name: kockpit-audit-stream-application
     ports:
@@ -71,7 +71,7 @@ services:
         condition: service_healthy
 
   kockpit-sample-all:
-    image: ghcr.io/mahieddine-ichir/kockpit/kockpit-sample-all-azure:latest
+    image: ghcr.io/kockpit-org/kockpit/kockpit-sample-all-azure:latest
     pull_policy: always
     container_name: kockpit-sample-all
     ports:

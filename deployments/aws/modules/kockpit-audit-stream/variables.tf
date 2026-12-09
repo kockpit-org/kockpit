@@ -73,7 +73,7 @@ variable "image_tag" {
 }
 
 locals {
-  container_image = "ghcr.io/mahieddine-ichir/kockpit/kockpit-audit-stream-application-aws:${var.image_tag}"
+  container_image = "ghcr.io/kockpit-org/kockpit/kockpit-audit-stream-application-aws:${var.image_tag}"
 }
 
 variable "container_port" {

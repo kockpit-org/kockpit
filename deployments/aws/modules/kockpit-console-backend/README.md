@@ -128,7 +128,7 @@ The module creates an IAM role with the following S3 permissions for both data a
 
 ## Container Image
 
-The module uses a fixed container image: `ghcr.io/mahieddine-ichir/kockpit/kockpit-backend-application-aws` with configurable tags via the `image_tag` variable.
+The module uses a fixed container image: `ghcr.io/kockpit-org/kockpit/kockpit-backend-application-aws` with configurable tags via the `image_tag` variable.
 
 ## Security Groups
 

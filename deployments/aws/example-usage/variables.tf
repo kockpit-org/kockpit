@@ -67,7 +67,7 @@ variable "kinesis_stream_name" {
 variable "container_image" {
   description = "Docker image for Kockpit backend"
   type        = string
-  default     = "ghcr.io/mahieddine-ichir/kockpit/kockpit-backend-application-aws:latest"
+  default     = "ghcr.io/kockpit-org/kockpit/kockpit-backend-application-aws:latest"
 }
 
 variable "cpu" {

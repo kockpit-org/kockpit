@@ -23,7 +23,7 @@ kockpit_manifests_s3_bucket = "kockpit-manifests-prod"
 kinesis_stream_name = "kockpit-audit-prod"
 
 # Container Configuration
-container_image = "ghcr.io/mahieddine-ichir/kockpit/kockpit-backend-application-aws:20260209-1513"
+container_image = "ghcr.io/kockpit-org/kockpit/kockpit-backend-application-aws:latest"
 cpu = 1024
 memory = 2048
 desired_count = 3
