@@ -88,8 +88,8 @@ of the image), plus PRs and manual `workflow_dispatch` runs. Pull and
 run it directly, no local build needed:
 
 ```bash
-docker pull ghcr.io/mahieddine-ichir/kockpit/opensearch-monitor:latest
-docker run -p 3000:3000 -e OPENSEARCH_URL=http://your-cluster:9200 ghcr.io/mahieddine-ichir/kockpit/opensearch-monitor:latest
+docker pull ghcr.io/kockpit-org/kockpit/opensearch-monitor:latest
+docker run -p 3000:3000 -e OPENSEARCH_URL=http://your-cluster:9200 ghcr.io/kockpit-org/kockpit/opensearch-monitor:latest
 ```
 
 Other useful tags: `main`, `dev` (latest build on each branch), and

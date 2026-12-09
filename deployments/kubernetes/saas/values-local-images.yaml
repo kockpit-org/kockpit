@@ -1,5 +1,5 @@
 # Images built from your working copy and loaded into kind (see README.md), instead of the
-# ghcr.io/mahieddine-ichir/kockpit/*:latest ones. Add it after values-kind.yaml.
+# ghcr.io/kockpit-org/kockpit/*:latest ones. Add it after values-kind.yaml.
 image:
   registry: kockpit-local
   tag: dev

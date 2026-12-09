@@ -1,6 +1,6 @@
 # Kockpit images (GitHub Container Registry). `latest` is built from the default branch.
 image:
-  registry: ghcr.io/mahieddine-ichir/kockpit
+  registry: ghcr.io/kockpit-org/kockpit
   tag: latest
   pullPolicy: Always
 

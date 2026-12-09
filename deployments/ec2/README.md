@@ -18,7 +18,7 @@ OpenSearch (security plugin off), PostgreSQL and the management ports are reacha
 
 ## 1. Images
 
-The chart pulls `ghcr.io/mahieddine-ichir/kockpit/*:latest`, built by the GitHub workflows on the default branch:
+The chart pulls `ghcr.io/kockpit-org/kockpit/*:latest`, built by the GitHub workflows on the default branch:
 `kockpit-backend-application-filesystem`, `kockpit-console`, `kockpit-audit-stream-application-kafka` and
 `kockpit-gateway-application` (`gateway-docker-build.yml`). Check they exist and are public (or set
 `imagePullSecrets`) before installing.
