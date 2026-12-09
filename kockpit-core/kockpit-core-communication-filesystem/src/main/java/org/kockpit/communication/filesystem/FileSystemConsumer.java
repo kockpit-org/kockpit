@@ -28,13 +28,16 @@ public class FileSystemConsumer implements Consumer {
     public List<Message> poll(String domain, String env, String type, String audience) {
         File directory = getDirectory(localDirectory, domain, env);
         if (directory.exists() && directory.isDirectory()) {
-            return Files.list(directory.toPath())
-                    .filter(path -> !path.toFile().isDirectory())
-                    //.sorted((o1, o2) -> Math.toIntExact(o1.toFile().lastModified() - o2.toFile().lastModified()))
-                    .map(this::read)
-                    .peek(message -> log.trace("polling message {}", message))
-                    .filter(Objects::nonNull)
-                    .toList();
+            // Files.list holds the directory open until the stream is closed
+            try (var files = Files.list(directory.toPath())) {
+                return files
+                        .filter(path -> !path.toFile().isDirectory())
+                        //.sorted((o1, o2) -> Math.toIntExact(o1.toFile().lastModified() - o2.toFile().lastModified()))
+                        .map(this::read)
+                        .peek(message -> log.trace("polling message {}", message))
+                        .filter(Objects::nonNull)
+                        .toList();
+            }
         } else {
             log.warn("Cannot list file {} (does not exist or is not a directory)", directory);
             return List.of();
