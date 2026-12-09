@@ -37,12 +37,15 @@ public class FilesystemRepository implements ManifestBackendRepository {
             return List.of();
         }
 
-        return Files.list(dirPath)
-                .filter(path -> !path.toFile().isDirectory())
-                .filter(path -> path.toString().endsWith(".json"))
-                .map(this::read)
-                .filter(Objects::nonNull)
-                .toList();
+        // Files.list holds the directory open until the stream is closed
+        try (var files = Files.list(dirPath)) {
+            return files
+                    .filter(path -> !path.toFile().isDirectory())
+                    .filter(path -> path.toString().endsWith(".json"))
+                    .map(this::read)
+                    .filter(Objects::nonNull)
+                    .toList();
+        }
     }
 
     @Override
@@ -101,8 +104,8 @@ public class FilesystemRepository implements ManifestBackendRepository {
     }
 
     private ManifestDto read(Path path) {
-        try {
-            ManifestDto manifestDto = ManifestReader.read(new FileInputStream(path.toFile()));
+        try (var in = new FileInputStream(path.toFile())) {
+            ManifestDto manifestDto = ManifestReader.read(in);
             manifestDto.setName(path.toFile().getName());
             return manifestDto;
         } catch (Exception e) {
