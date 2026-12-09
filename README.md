@@ -32,7 +32,7 @@ Kockpit, an Engineering Platform.
 
 - kockpit-console (docker image): The Kockpit Web Console
 ```shell
-  docker run ghcr.io/mahieddine-ichir/kockpit/kockpit-console:latest
+  docker run ghcr.io/kockpit-org/kockpit/kockpit-console:latest
 ```
 todo bind to the backend-api
 
@@ -50,7 +50,7 @@ The Kockpit backend API (for web console). Audits search engine is backed by an 
     -e kockpit.sdk.manifest.filesystem.path=/data/manifests \
     -e kockpit.sdk.filesystem.local_directory=/data \
     -v ~/IdeaProjects/kockpit/data:/data \
-    ghcr.io/mahieddine-ichir/kockpit/kockpit-backend-application-filesystem
+    ghcr.io/kockpit-org/kockpit/kockpit-backend-application-filesystem
 ```
 - kockpit-backend-application-azure (docker image): uses a storage account for file-based communication and Azure event hub (on Kafka protocol) for audits notifications.
 ```shell
@@ -62,7 +62,7 @@ The Kockpit backend API (for web console). Audits search engine is backed by an 
     -e STORAGE_ACCOUNT=<azure storage account name> \
     -e STORAGE_KEY=<azure storage account key> \
     -e STORAGE_CONTAINER=<azure storage account container> \
-    ghcr.io/mahieddine-ichir/kockpit/kockpit-backend-application-azure
+    ghcr.io/kockpit-org/kockpit/kockpit-backend-application-azure
 ```
 or using a local .env file
 ```shell
@@ -70,7 +70,7 @@ docker run -p 8080:8080 --env-file .env.azure \
     -e spring.profiles.include=azure \
     -e OPENSEARCH_ENDPOINTS=http://opensearch:9200 \
     -e kockpit.sdk.service.audit.notification.topic=audits \
-    ghcr.io/mahieddine-ichir/kockpit/kockpit-backend-application-azure
+    ghcr.io/kockpit-org/kockpit/kockpit-backend-application-azure
 ```
 
 - kockpit-backend-application-aws (docker image): uses a s3 for file-based communication and Kinesis for audits notifications.
@@ -79,7 +79,7 @@ docker run -p 8080:8080 --env-file .env.azure \
     -e kockpit.sdk.aws.region=eu-west-1 \
     -e kockpit.service.aws.region=eu-west-1 \
     -e OPENSEARCH_ENDPOINTS=http://opensearch:9200 \
-    ghcr.io/mahieddine-ichir/kockpit/kockpit-backend-application-aws
+    ghcr.io/kockpit-org/kockpit/kockpit-backend-application-aws
 ```
 
 or using a local .env file
@@ -361,7 +361,7 @@ docker run -p 8080:8080 \
   -e kockpit.sdk.manifest.filesystem.path=/data/manifests \
   -e kockpit.sdk.filesystem.local_directory=/data \
   -v ~/data:/data \
-  ghcr.io/mahieddine-ichir/kockpit/kockpit-backend-application-filesystem
+  ghcr.io/kockpit-org/kockpit/kockpit-backend-application-filesystem
 ```
 
 #### Running Backend with Azure
@@ -371,7 +371,7 @@ docker run -p 8080:8080 --env-file .env.azure \
   -e spring.profiles.include=azure \
   -e OPENSEARCH_ENDPOINTS=http://opensearch:9200 \
   -e kockpit.sdk.service.audit.notification.topic=audits \
-  ghcr.io/mahieddine-ichir/kockpit/kockpit-backend-application-azure
+  ghcr.io/kockpit-org/kockpit/kockpit-backend-application-azure
 ```
 
 ---
