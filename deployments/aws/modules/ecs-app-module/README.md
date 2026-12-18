@@ -96,6 +96,8 @@ module's target group (`aws_lb_target_group` output).
 
 **Auto scaling** — CPU/RAM target-tracking scaling is always active between `asg_min_capacity` and
 `asg_max_capacity`, targeting `threshold_high_cpu` / `threshold_high_ram`. Set
+`disable_target_tracking_scale_in = true` to keep them for scale-out only, when a policy of your own
+handles scale-in (for example a Kinesis consumer scaled on its lag). Set
 `enable_periodic_scaling = true` to additionally scale on a schedule (e.g. business hours), configured
 via the `periodic_upscale_*` / `periodic_downscale_*` variables.
 
@@ -156,6 +158,7 @@ Commonly overridden (all have defaults):
 | `ecr_repository_arns` | `["*"]` | Repository ARN(s) the execution role may pull `task_image_url` from; narrow for least privilege once known. |
 | `service_healthcheck_path` | `"/actuator/health"` | ALB target group health check path. |
 | `create_cognito_auth_listener_rule` | `false` | Gate the app behind Cognito auth at the ALB. |
+| `disable_target_tracking_scale_in` | `false` | CPU/RAM target tracking only adds tasks; scale-in is left to your own policy. |
 | `enable_periodic_scaling` | `false` | Enable scheduled scaling in addition to target tracking. |
 | `sidecar_amazon_ssm_agent_enable` | `false` | Run the SSM agent sidecar. |
 | `enable_execute_command` | `false` | Enable ECS Exec on the service. |

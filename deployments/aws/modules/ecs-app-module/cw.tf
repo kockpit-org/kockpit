@@ -38,6 +38,7 @@ resource "aws_appautoscaling_policy" "cpu_scaling_policy" {
     target_value       = var.threshold_high_cpu
     scale_in_cooldown  = 300
     scale_out_cooldown = 300
+    disable_scale_in   = var.disable_target_tracking_scale_in
   }
 
   depends_on = [aws_appautoscaling_target.service_scale_target]
@@ -58,6 +59,7 @@ resource "aws_appautoscaling_policy" "memory_scaling_policy" {
     target_value       = var.threshold_high_ram
     scale_in_cooldown  = 300
     scale_out_cooldown = 300
+    disable_scale_in   = var.disable_target_tracking_scale_in
   }
 
   depends_on = [aws_appautoscaling_target.service_scale_target]

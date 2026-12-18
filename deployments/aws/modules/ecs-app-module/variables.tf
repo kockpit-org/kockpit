@@ -29,6 +29,11 @@ variable "threshold_high_ram" {
   default     = "70"
   description = "Threshold for high ram default 70"
 }
+variable "disable_target_tracking_scale_in" {
+  type        = bool
+  default     = false
+  description = "Stop the CPU/RAM target-tracking policies from removing tasks (they still add them). Set it when another policy owns scale-in, e.g. a Kinesis consumer scaled on its lag, whose CPU/RAM stays low while it is behind."
+}
 variable "launch_type" {
   default     = "FARGATE"
   description = "A set of launch types, valid value EC2 or FARGATE"
