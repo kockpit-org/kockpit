@@ -14,6 +14,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
@@ -42,6 +44,7 @@ public class KinesisStreamProcessor {
     private final Map<String, String> shardIterators = new ConcurrentHashMap<>();
 
     private volatile boolean initialized = false;
+    private final AtomicBoolean initializing = new AtomicBoolean(false);
     private final AtomicLong lastShardAcquisition = new AtomicLong(0);
 
     @Scheduled(fixedDelayString = "${kockpit.audit.stream.kinesis.read_interval_ms:5000}")
@@ -71,19 +74,24 @@ public class KinesisStreamProcessor {
     }
 
     private void initializeCoordination() {
+        // read() runs every few seconds: do not start a new initialization while one is in progress
+        if (!initializing.compareAndSet(false, true)) {
+            return;
+        }
         log.info("✅ Initializing DynamoDB coordination for stream: {} with application: {}", streamName, applicationName);
 
-        shardCoordinator.ensureTableExists()
-                .thenCompose(v -> {
-                    // Add a small delay to ensure table is fully ready
-                    return CompletableFuture.runAsync(() -> {
-                        try {
-                            Thread.sleep(2000); // 2 second delay
-                        } catch (InterruptedException e) {
-                            Thread.currentThread().interrupt();
-                        }
-                    });
-                })
+        CompletableFuture<Void> tableReady;
+        try {
+            tableReady = shardCoordinator.ensureTableExists();
+        } catch (RuntimeException e) {
+            initializing.set(false);
+            throw e;
+        }
+        tableReady
+                // Add a small delay to ensure table is fully ready. Non-blocking delay: a
+                // Thread.sleep in runAsync would hold a ForkJoinPool common-pool thread.
+                .thenRunAsync(() -> {
+                }, CompletableFuture.delayedExecutor(2, TimeUnit.SECONDS))
                 .thenRun(() -> {
                     initialized = true;
                     // Trigger immediate shard acquisition after table is ready
@@ -93,7 +101,9 @@ public class KinesisStreamProcessor {
                 .exceptionally(throwable -> {
                     log.error("❌ Failed to initialize DynamoDB coordination: {}", throwable.getMessage(), throwable);
                     return null;
-                });
+                })
+                // Allow a retry on next read() if initialization failed
+                .whenComplete((v, t) -> initializing.set(false));
     }
 
     private void acquireAvailableShards() {
