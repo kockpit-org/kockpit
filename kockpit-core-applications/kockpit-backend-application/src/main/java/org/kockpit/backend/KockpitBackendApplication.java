@@ -32,6 +32,8 @@ public class KockpitBackendApplication implements InitializingBean {
 
     @EventListener
     public void onApplicationEvent(HeartBeatDto heartBeatDto) {
-        onMessageListeners.stream().parallel().forEach(OnMessageListener::republish);
+        // Sequential on purpose: republish() does blocking I/O, which must not run on the
+        // ForkJoinPool common pool (shared with e.g. Lettuce)
+        onMessageListeners.forEach(OnMessageListener::republish);
     }
 }
